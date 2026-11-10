@@ -20,15 +20,18 @@ material-modal(:show="show" bg-close teleport="#view" @close="handleClose")
           strong {{ report.artistCount }}
           span {{ $t('report__artist_count') }}
       p(v-if="report.streak > 1" :class="$style.streak") {{ $t('report__streak', { days: report.streak }) }}
-      div(v-if="report.daily.length > 1" :class="$style.block")
+      div(v-if="dailySeries.length > 1" :class="$style.block")
         h3 {{ $t('report__daily') }}
         div(:class="$style.daily")
-          div(v-for="day in report.daily" :key="day.date" :class="$style.dailyCol" :aria-label="day.date")
+          div(v-for="day in dailySeries" :key="day.date" :class="$style.dailyCol" :aria-label="day.date")
             div(:class="$style.dailyBar" :style="{ height: barHeight(day.sec, maxDay, 46) + 'px' }")
+        div(:class="$style.axis")
+          span {{ dailySeries[0] ? dailySeries[0].date : '' }}
+          span {{ dailySeries.length ? dailySeries[dailySeries.length - 1].date : '' }}
       div(:class="$style.block")
         h3 {{ $t('report__top_songs') }}
         p(v-if="!report.topSongs.length" :class="$style.empty") {{ $t('report__empty') }}
-        div(v-for="(song, index) in report.topSongs.slice(0, 10)" :key="song.key" :class="$style.row")
+        div(v-for="(song, index) in report.topSongs" :key="song.key" :class="$style.row")
           span(:class="$style.rank") {{ index + 1 }}
           div(:class="$style.rowMain")
             p(:class="$style.rowTitle") {{ song.name || $t('report__unknown_song') }}
@@ -39,7 +42,7 @@ material-modal(:show="show" bg-close teleport="#view" @close="handleClose")
       div(:class="$style.block")
         h3 {{ $t('report__top_artists') }}
         p(v-if="!report.topArtists.length" :class="$style.empty") {{ $t('report__empty') }}
-        div(v-for="(artist, index) in report.topArtists.slice(0, 8)" :key="artist.name" :class="$style.row")
+        div(v-for="(artist, index) in report.topArtists" :key="artist.name" :class="$style.row")
           span(:class="$style.rank") {{ index + 1 }}
           div(:class="$style.rowMain")
             p(:class="$style.rowTitle") {{ artist.name }}
@@ -106,7 +109,28 @@ export default {
 
     const handleClose = () => { emit('update:show', false) }
 
-    const maxDay = computed(() => Math.max(1, ...(report.value ? report.value.daily.map(d => d.sec) : [1])))
+    // 「一年 / 全部」按天画会有 365 根柱子，挤成一团看不出趋势，这里按周 / 月合并
+    const buildDailySeries = (daily, currentRange) => {
+      if (currentRange === 'week' || currentRange === 'month' || daily.length <= 31) return daily
+      const bucketDays = currentRange === 'year' ? 7 : 30
+      const out = []
+      for (let end = daily.length; end > 0; end -= bucketDays) {
+        const start = Math.max(0, end - bucketDays)
+        const slice = daily.slice(start, end)
+        if (!slice.length) continue
+        out.unshift({
+          date: slice.length === 1
+            ? slice[0].date
+            : `${slice[0].date.slice(5)}~${slice[slice.length - 1].date.slice(5)}`,
+          sec: slice.reduce((sum, item) => sum + item.sec, 0),
+          cnt: slice.reduce((sum, item) => sum + item.cnt, 0),
+        })
+      }
+      return out
+    }
+
+    const dailySeries = computed(() => buildDailySeries(report.value ? report.value.daily : [], range.value))
+    const maxDay = computed(() => Math.max(1, ...dailySeries.value.map(d => d.sec)))
     const maxSongPlays = computed(() => (report.value?.topSongs[0] ? report.value.topSongs[0].plays : 1))
     const maxArtistPlays = computed(() => (report.value?.topArtists[0] ? report.value.topArtists[0].plays : 1))
     const maxSourcePlays = computed(() => (report.value?.sources[0] ? report.value.sources[0].plays : 1))
@@ -141,6 +165,7 @@ export default {
       setRange,
       handleClose,
       maxDay,
+      dailySeries,
       maxSongPlays,
       maxArtistPlays,
       maxSourcePlays,
@@ -239,6 +264,14 @@ export default {
   min-height: 1px;
   border-radius: 1px;
   background: var(--color-primary);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  font-size: 9px;
+  color: var(--color-font-label);
 }
 
 .row {

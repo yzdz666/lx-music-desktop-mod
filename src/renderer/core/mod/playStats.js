@@ -205,7 +205,7 @@ export const getPlayReport = (range = 'month') => {
 
   const topSongs = Object.entries(songPlays)
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 20)
+    .slice(0, 50)
     .map(([key, plays]) => {
       const info = store.catalog[key] || { n: key, s: '', src: '' }
       return { key, name: info.n, singer: info.s, source: info.src, plays }
@@ -228,7 +228,7 @@ export const getPlayReport = (range = 'month') => {
 
   const topArtists = Object.entries(artistMap)
     .sort((a, b) => b[1].plays - a[1].plays)
-    .slice(0, 10)
+    .slice(0, 20)
     .map(([name, entry]) => ({ name, plays: entry.plays, songs: entry.songs.size }))
 
   const sources = Object.entries(sourceMap).sort((a, b) => b[1] - a[1]).map(([source, plays]) => ({ source, plays }))

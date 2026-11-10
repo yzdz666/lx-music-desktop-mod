@@ -1,4 +1,5 @@
 import { getNow, TimeoutTools } from './utils'
+import { sanitizeLyricText } from './lyricSanitize'
 
 const timeFieldExp = /^(?:\[[\d:.]+\])+/g
 const timeExp = /\d{1,3}(:\d{1,3}){0,2}(?:\.\d{1,3})/g
@@ -243,8 +244,13 @@ export default class LinePlayer {
   setLyric(lyric, extendedLyrics) {
     // console.log(extendedLyrics)
     if (this.isPlay) this.pause()
-    this.lyric = lyric
-    this.extendedLyrics = extendedLyrics
+    // 解析前清洗：删掉开头连续的制作名单、合并时间相邻的重复行。
+    // QQ 音乐等平台返回的 LRC 会把「曲：/编曲：/混音：」也打上递增时间戳，
+    // 同一句还会重复写两遍（正文与译文拼接），不过滤就会被当成歌词逐句播放。
+    this.lyric = sanitizeLyricText(lyric)
+    this.extendedLyrics = Array.isArray(extendedLyrics)
+      ? extendedLyrics.map(text => sanitizeLyricText(text, { dedupe: false }))
+      : extendedLyrics
     this._init()
   }
 
