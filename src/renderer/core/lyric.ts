@@ -167,6 +167,7 @@ export const setLyric = () => {
     lrc.setLyric(
       appSetting['player.isPlayLxlrc'] && musicInfo.lxlrc ? musicInfo.lxlrc : musicInfo.lrc,
       extendedLyrics,
+      { name: musicInfo.name, singer: musicInfo.singer },
     )
     sendDesktopLyricInfo({
       action: 'set_lyric',

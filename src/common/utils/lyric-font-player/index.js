@@ -1,7 +1,14 @@
 import LinePlayer from './line-player'
 import FontPlayer from './font-player'
+import { hasLxWordTags } from './wordLyric'
 
-const fontTimeExp = /<(\d+),(\d+)>/g
+/**
+ * 行内逐字标签（洛雪 <开始,持续> 与 A2 <mm:ss.xx> 都要去掉）。
+ *
+ * 以前只匹配 `<数字,数字>`：音源给 A2 增强 LRC（`我<00:12.34>爱`）时标签
+ * 不会被剥离，界面会把它当正文直接显示出来。
+ */
+const fontTimeExp = /<\d{1,7}(?::\d{1,2}(?:[.:]\d{1,3})?)?(?:,\d+(?:\.\d+)?)?>/g
 
 export default class Lyric {
   constructor({
@@ -62,7 +69,7 @@ export default class Lyric {
     this.playingLineNum = -1
     this.isLineMode = false
 
-    this.linePlayer.setLyric(this.lyric, this.extendedLyrics)
+    this.linePlayer.setLyric(this.lyric, this.extendedLyrics, this.lyricMeta)
   }
 
   _handleLinePlayerOnPlay = (num, text, curTime) => {
@@ -125,7 +132,15 @@ export default class Lyric {
   _initLines = (lyricLines, offset, isUpdate) => {
     // console.log(lyricLines)
     // this._lines = lyricsLines
-    this.isLineMode = lyricLines.length && !/^<\d+,\d+>/.test(lyricLines[0].text)
+    /**
+     * 任意一行带洛雪 `<开始,持续>` 标签就走逐字模式。
+     *
+     * 以前只看第一行（`!/^<\d+,\d+>/.test(lyricLines[0].text)`）：逐字稿的
+     * 第一行只要没标签（有些源的表头行 / 第一句是纯文本），整首都会退化成
+     * 「整行变色」，用户看到的就是「这首歌没有逐字动画」。
+     * 只认洛雪格式：FontPlayer 的分字正则不支持 A2，A2 走整行模式更安全。
+     */
+    this.isLineMode = lyricLines.length > 0 && !lyricLines.some(line => hasLxWordTags(line.text))
 
     this._lineFonts = []
     if (this.isLineMode) {
@@ -212,9 +227,10 @@ export default class Lyric {
     this.linePlayer.offset = offset
   }
 
-  setLyric(lyric, extendedLyrics) {
+  setLyric(lyric, extendedLyrics, meta) {
     this.lyric = lyric
     this.extendedLyrics = extendedLyrics
+    this.lyricMeta = meta
     this._init()
   }
 

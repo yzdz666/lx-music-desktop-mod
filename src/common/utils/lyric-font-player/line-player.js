@@ -1,5 +1,6 @@
 import { getNow, TimeoutTools } from './utils'
 import { sanitizeLyricText } from './lyricSanitize'
+import { hasWordTags, stripWordTags, filterWordLyric, lineTimes } from './wordLyric'
 
 const timeFieldExp = /^(?:\[[\d:.]+\])+/g
 const timeExp = /\d{1,3}(:\d{1,3}){0,2}(?:\.\d{1,3})/g
@@ -241,13 +242,24 @@ export default class LinePlayer {
     this.play(this._currentTime())
   }
 
-  setLyric(lyric, extendedLyrics) {
+  setLyric(lyric, extendedLyrics, meta) {
     // console.log(extendedLyrics)
     if (this.isPlay) this.pause()
-    // 解析前清洗：删掉开头连续的制作名单、合并时间相邻的重复行。
-    // QQ 音乐等平台返回的 LRC 会把「曲：/编曲：/混音：」也打上递增时间戳，
-    // 同一句还会重复写两遍（正文与译文拼接），不过滤就会被当成歌词逐句播放。
-    this.lyric = sanitizeLyricText(lyric)
+    const metaArg = meta ? { title: meta.name, artist: meta.singer } : undefined
+    /**
+     * 解析前清洗 + 逐字稿按正文行裁剪。
+     *
+     * 1. 顺序必须是「先剥逐字标签、再清洗」：sanitizeLyricText 认的是纯文本形状
+     *    （「短字段名：短内容」）。逐字行长这样：
+     *      `<0,167>录<167,167>制<334,167>：<501,167>Soulboy`
+     *    冒号被标签包围，形状判断完全失效 —— 实测《特别的人》15 行制作名单
+     *    全部漏网（64 行 vs 正确 49 行），桌面歌词会照旧逐句滚出来。
+     * 2. 再用清洗后正文的行时间裁掉逐字稿里对应的行，保证两套数据同一批。
+     *    只做第 1 步不够：正文删掉的行，逐字稿里还在，FontPlayer 仍会渲染它们。
+     */
+    this.lyric = hasWordTags(lyric)
+      ? filterWordLyric(lyric, lineTimes(sanitizeLyricText(stripWordTags(lyric), metaArg)))
+      : sanitizeLyricText(lyric, metaArg)
     this.extendedLyrics = Array.isArray(extendedLyrics)
       ? extendedLyrics.map(text => sanitizeLyricText(text, { dedupe: false }))
       : extendedLyrics
